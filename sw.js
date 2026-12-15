@@ -1,5 +1,5 @@
 // Klinik Takip telefon: baslaticiyi internetsiz acilis icin saklar. Uygulamanin kendisi Supabase'den gelir.
-const C='kt-web-2',D=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
+const C='kt-web-3',D=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(D)));self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==C).map(x=>caches.delete(x)))).then(()=>clients.claim())));
 self.addEventListener('fetch',e=>{if(e.request.method!='GET'||new URL(e.request.url).origin!=location.origin)return;
