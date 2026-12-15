@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0f3d56"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png"><script>if('serviceWorker'in navigator&&/^https?:/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){});</script><title>Klinik Takip</title>
+<style>body{margin:0;font-family:'Segoe UI',system-ui,Arial,sans-serif;background:#eef2f6;color:#0f3d56}#ktY{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;font-size:16px;padding:20px;text-align:center}#ktY small{color:#64748b;font-size:13px}
+#ktF{display:none;background:#fff;border-radius:14px;padding:18px;box-shadow:0 1px 4px rgba(0,0,0,.1);width:100%;max-width:320px;text-align:left}#ktF input,#ktF button{display:block;width:100%;box-sizing:border-box;font:inherit;padding:10px;margin:6px 0;border:1px solid #cbd5e1;border-radius:10px}#ktF button{background:#0f8f86;color:#fff;border-color:#0f8f86}#ktE{color:#b91c1c;font-size:13px;min-height:16px}</style></head>
+<body><div id="ktY"><b>Klinik Takip açılıyor…</b><small id="ktD"></small>
+<form id="ktF" autocomplete="on"><b>Klinik Takip</b><input id="ktM" type="email" placeholder="E-posta" autocomplete="username" required><input id="ktP" type="password" placeholder="Şifre" autocomplete="current-password" required><button id="ktB">Giriş</button><div id="ktE"></div></form></div>
+<script id="ktG" type="text/plain"></script>
+<script>/* KLINIK TAKIP BASLATICI - acilinca giris yapmis kullanici icin uygulamanin en yeni halini indirir, yoksa kayitli/gomulu halini acar */
+(function(){
+var K='telefon',GS=0,SB='https://hlnntbzzajuuofwajlav.supabase.co',AK='sb_publishable_OHix6LDDejRqktR-S6PqfQ_RAKkOXi0',KOVA='uygulama',OT='ktp',EP='ktpm';
+var U=SB+'/storage/v1/object/authenticated/'+KOVA+'/';
+var gomuluHtml=null;
+function gomulu(){if(gomuluHtml===null){var t=document.getElementById('ktG').textContent.replace(/\s+/g,'');if(!t){gomuluHtml='';return''}var b=atob(t),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);gomuluHtml=new TextDecoder().decode(u)}return gomuluHtml}
+function durum(t){var d=document.getElementById('ktD');if(d)d.textContent=t}
+function gecerli(h){return typeof h==='string'&&h.indexOf('<!--KT-UYGULAMA-SONU-->')>0}
+/* --- kalici depo (IndexedDB; hasta verilerinin durdugu localStorage'a dokunmaz) --- */
+var dbP=null;
+function db(){if(!dbP)dbP=new Promise(function(ok,red){try{var r=indexedDB.open('ktGuncelleme',1);r.onupgradeneeded=function(){r.result.createObjectStore('d')};r.onsuccess=function(){ok(r.result)};r.onerror=function(){red(r.error)};r.onblocked=function(){red(new Error('blocked'))}}catch(e){red(e)}});return dbP}
+function oku(a){return db().then(function(d){return new Promise(function(ok,red){var g=d.transaction('d').objectStore('d').get(a);g.onsuccess=function(){ok(g.result)};g.onerror=function(){red(g.error)}})})}
+function yaz(ciftler){return db().then(function(d){return new Promise(function(ok,red){var tx=d.transaction('d','readwrite'),s=tx.objectStore('d');ciftler.forEach(function(c){s.put(c[1],c[0])});tx.oncomplete=function(){ok()};tx.onerror=function(){red(tx.error)};tx.onabort=function(){red(tx.error)}})})}
+function bekle(p,ms){return Promise.race([p,new Promise(function(_,red){setTimeout(function(){red(new Error('zaman asimi'))},ms)})])}
+function sha(t){try{if(!(window.crypto&&crypto.subtle))return Promise.resolve(null);return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(function(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return('0'+x.toString(16)).slice(-2)}).join('')},function(){return null})}catch(e){return Promise.resolve(null)}}
+/* --- uygulamanin kendi oturumu (localStorage[OT] icindeki tok/ref/exp) --- */
+function oturumOku(){try{return JSON.parse(localStorage.getItem(OT)||'null')}catch(e){return null}}
+function oturumYaz(j,ek){var S=oturumOku()||{};S.tok=j.access_token;S.ref=j.refresh_token;S.exp=Date.now()+j.expires_in*1000;if(j.user)S.uid=j.user.id;if(ek)for(var k in ek)S[k]=ek[k];localStorage.setItem(OT,JSON.stringify(S))}
+function tokenIste(b){return fetch(SB+'/auth/v1/token?grant_type='+(b.refresh_token?'refresh_token':'password'),{method:'POST',headers:{apikey:AK,'Content-Type':'application/json'},body:JSON.stringify(b)}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.msg||j.error_description||'giris');return j})})}
+function anahtar(){var S=oturumOku();if(!S||!S.tok)return Promise.resolve(null);
+ if(!(S.exp&&Date.now()>S.exp-60000))return Promise.resolve(S.tok);
+ if(!S.ref)return Promise.resolve(null);
+ return bekle(tokenIste({refresh_token:S.ref}),5000).then(function(j){oturumYaz(j);return j.access_token},function(){return null})}
+function al(ad,tok,ms){return bekle(fetch(U+encodeURIComponent(ad)+'?t='+Date.now(),{cache:'no-store',headers:{apikey:AK,Authorization:'Bearer '+tok}}).then(function(r){if(!r.ok)throw new Error(ad+' '+r.status);return r.text()}),ms)}
+var bitti=false;
+function calistir(h,v,son){if(bitti)return;bitti=true;try{sessionStorage.setItem('ktCalisan',JSON.stringify({k:K,v:v,son:!!son}))}catch(e){}document.open();document.write(h);document.close()}
+/* kayitli + gomulu surumlerden bozuk olmayan en yenisi */
+function yereller(){return bekle(Promise.all([oku('app_'+K),oku('eski_'+K),oku('kotu_'+K)]),3000).then(function(r){return{a:r[0],e:r[1],k:r[2]||[]}},function(){return{a:null,e:null,k:[]}})}
+function enIyi(y){var l=[];if(y.a&&gecerli(y.a.h))l.push(y.a);if(y.e&&gecerli(y.e.h))l.push(y.e);if(gecerli(gomulu()))l.push({v:GS,h:null});l.sort(function(x,z){return z.v-x.v});
+ if(!l.length)return null;
+ for(var i=0;i<l.length;i++)if(y.k.indexOf(l[i].v)<0)return{v:l[i].v,h:l[i].h||gomulu(),son:false};return{v:l[0].v,h:l[0].h||gomulu(),son:true}}
+function guncelle(y,mevcut){
+ if(location.search.indexOf('guncellemeyok')>=0)return Promise.resolve(null);
+ return anahtar().then(function(tok){if(!tok)return null;
+  return al('surum.json',tok,4000).then(function(t){
+   var m=JSON.parse(t),s=m&&m[K];if(!s||!s.v||!s.dosya)return null;
+   if(mevcut&&s.v<=mevcut.v)return null;if(y.k.indexOf(s.v)>=0)return null;
+   durum('Yeni sürüm indiriliyor…');
+   return al(s.dosya,tok,25000).then(function(t){
+    if(!gecerli(t))return null;
+    return sha(t).then(function(h){if(s.sha256&&h&&h!==s.sha256)return null;
+     var yeni={v:s.v,h:t},ciftler=[['app_'+K,yeni]];if(y.a&&gecerli(y.a.h)&&y.a.v!==s.v)ciftler.push(['eski_'+K,y.a]);
+     return bekle(yaz(ciftler),5000).then(function(){return yeni},function(){return yeni});});
+   });
+  });
+ });
+}
+/* hic kayitli surum yoksa (telefonda ilk acilis): baslaticinin kendi giris ekrani */
+function girisEkrani(y,mesaj){
+ var f=document.getElementById('ktF');f.style.display='block';document.querySelector('#ktY>b').style.display='none';durum(mesaj||'');
+ var em=document.getElementById('ktM');try{em.value=localStorage.getItem(EP)||''}catch(e){}
+ f.onsubmit=function(e){e.preventDefault();var b=document.getElementById('ktB'),hata=document.getElementById('ktE');hata.textContent='';b.disabled=true;b.textContent='Giriş yapılıyor…';
+  var eposta=em.value.trim().toLowerCase(),tok;
+  tokenIste({email:eposta,password:document.getElementById('ktP').value}).then(function(j){tok=j.access_token;
+   var h={apikey:AK,Authorization:'Bearer '+tok};
+   return Promise.all([fetch(SB+'/rest/v1/profiles?select=*',{headers:h}).then(function(r){return r.json()}),fetch(SB+'/rest/v1/clinics?select=*&order=name',{headers:h}).then(function(r){return r.json()})]).then(function(r){
+    if(!r[0]||!r[0][0])throw new Error('Bu hesaba klinik atanmamış.');
+    oturumYaz(j,{prof:r[0][0],cl:r[1]});try{localStorage.setItem(EP,eposta)}catch(e){}
+   });
+  }).then(function(){b.textContent='Uygulama indiriliyor…';return guncelle(y,null)}).then(function(n){
+   if(n)return calistir(n.h,n.v,false);throw new Error('Uygulama indirilemedi. İnternet bağlantını kontrol edip tekrar dene.')
+  }).catch(function(e){b.disabled=false;b.textContent='Giriş';hata.textContent=/invalid|credential/i.test(e.message)?'E-posta veya şifre yanlış.':/fetch|network|zaman/i.test(e.message)?'İnternet bağlantısı yok. Bağlanıp tekrar dene.':e.message})
+ }
+}
+yereller().then(function(y){var m=enIyi(y);
+ return guncelle(y,m).then(function(n){return n?{v:n.v,h:n.h,son:false}:m},function(){return m}).then(function(x){
+  if(x)return calistir(x.h,x.v,x.son);
+  girisEkrani(y, navigator.onLine===false?'İlk açılış için internet gerekli.':'');
+ });
+}).catch(function(){var g=gomulu();if(gecerli(g))calistir(g,GS,true);else girisEkrani({a:null,e:null,k:[]},'')});
+})();
+</script></body></html>
